@@ -3,8 +3,8 @@
  * SD card file: NN_MDL/yolov7_tiny.nb
  * Input: 416x416 RGB888
  * Classes: 0 metal, 1 paper, 2 plastic, 3 trash (general)
- * Only objects at or below 45% of the frame area are accepted.
- * A detection must keep the same class for 3 seconds before it is shown.
+ * Only objects at or below 50% of the frame area are accepted.
+ * A detection must keep the same class for 1 second before it is shown.
  */
 
 #include <WiFi.h>
@@ -30,7 +30,7 @@ const char *const CLASS_NAMES[CLASS_COUNT] = {"metal", "paper", "plastic", "tras
 static constexpr unsigned long STABLE_TIME_MS = 1000UL;
 // Allow slower NN result intervals without resetting the 3-second stability timer.
 static constexpr unsigned long TRACK_TIMEOUT_MS = 1500UL;
-static constexpr float MAX_BOX_AREA = 0.45f;
+static constexpr float MAX_BOX_AREA = 0.50f;
 static constexpr float TRACK_MATCH_DISTANCE = 0.18f;
 static constexpr int MAX_TRACKS = 8;
 
@@ -169,8 +169,8 @@ void setup()
   Serial.print("RTSP port: ");
   Serial.println(rtspPort);
   objectDetection.configVideo(nnConfig);
-  // Require 0.60 confidence; the second value is the NMS threshold.
-  objectDetection.configThreshold(0.50, 0.30);
+  // Require 0.55 confidence; the second value is the NMS threshold.
+  objectDetection.configThreshold(0.55, 0.30);
   objectDetection.modelSelect(OBJECT_DETECTION, CUSTOMIZED_YOLOV7TINY, NA_MODEL, NA_MODEL);
   objectDetection.begin();
 
