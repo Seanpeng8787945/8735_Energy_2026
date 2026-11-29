@@ -27,7 +27,7 @@ char WIFI_SSID[] = "Seanpeng8787";
 const char WIFI_PASSWORD[] = "0968709788";
 const char *const CLASS_NAMES[CLASS_COUNT] = {"metal", "paper", "plastic", "trash"};
 
-static constexpr unsigned long STABLE_TIME_MS = 3000UL;
+static constexpr unsigned long STABLE_TIME_MS = 1000UL;
 // Allow slower NN result intervals without resetting the 3-second stability timer.
 static constexpr unsigned long TRACK_TIMEOUT_MS = 1500UL;
 static constexpr float TRACK_MATCH_DISTANCE = 0.18f;
