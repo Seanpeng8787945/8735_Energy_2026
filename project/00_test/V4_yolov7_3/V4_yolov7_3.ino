@@ -169,7 +169,7 @@ void setup()
   Serial.println(rtspPort);
   objectDetection.configVideo(nnConfig);
   // Require 0.60 confidence; the second value is the NMS threshold.
-  objectDetection.configThreshold(0.60, 0.30);
+  objectDetection.configThreshold(0.50, 0.30);
   objectDetection.modelSelect(OBJECT_DETECTION, CUSTOMIZED_YOLOV7TINY, NA_MODEL, NA_MODEL);
   objectDetection.begin();
 
