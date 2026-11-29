@@ -3,7 +3,7 @@
  * SD card file: NN_MDL/yolov7_tiny.nb
  * Input: 416x416 RGB888
  * Classes: 0 metal, 1 paper, 2 plastic, 3 trash (general)
- * Only objects at or below 45% of the frame area are accepted.
+ * No object-area limit is applied.
  * A detection must keep the same class for 3 seconds before it is shown.
  */
 
@@ -27,7 +27,6 @@ char WIFI_SSID[] = "Seanpeng8787";
 const char WIFI_PASSWORD[] = "0968709788";
 const char *const CLASS_NAMES[CLASS_COUNT] = {"metal", "paper", "plastic", "trash"};
 
-static constexpr float MAX_BOX_AREA = 0.45f;
 static constexpr unsigned long STABLE_TIME_MS = 3000UL;
 static constexpr unsigned long TRACK_TIMEOUT_MS = 350UL;
 static constexpr float TRACK_MATCH_DISTANCE = 0.18f;
@@ -217,9 +216,6 @@ void loop()
     ObjectDetectionResult item = results[i];
     const int type = item.type();
     if (type < 0 || type >= CLASS_COUNT) continue;
-    const float boxArea = (item.xMax() - item.xMin()) * (item.yMax() - item.yMin());
-    // Each object is checked independently; reject anything over 45% of frame.
-    if (boxArea > MAX_BOX_AREA) continue;
     const float centerX = (item.xMin() + item.xMax()) * 0.5f;
     const float centerY = (item.yMin() + item.yMax()) * 0.5f;
     int trackIndex = findTrack(centerX, centerY, now, used);
