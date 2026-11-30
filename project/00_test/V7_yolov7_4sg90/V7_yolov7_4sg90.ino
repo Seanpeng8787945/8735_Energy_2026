@@ -229,8 +229,12 @@ void loop() {
                ROI_X_MAX * imageWidth, ROI_Y_MAX * imageHeight, 2, OSD_COLOR_WHITE);
   for (int type = 0; type < CLASS_COUNT; ++type) {
     if (!found[type]) {
-      tracks[type].seen = false;
-      if (tracks[type].lastSeen != 0 && now - tracks[type].lastSeen > TRACK_TIMEOUT_MS) tracks[type].triggered = false;
+      // Keep the track through brief detector dropouts; reset only after timeout.
+      if (tracks[type].seen && tracks[type].lastSeen != 0 && now - tracks[type].lastSeen > TRACK_TIMEOUT_MS) {
+        tracks[type].seen = false;
+        tracks[type].triggered = false;
+        Serial.print("track timeout "); Serial.println(CLASS_NAMES[type]);
+      }
       continue;
     }
     ObjectDetectionResult item = best[type];
