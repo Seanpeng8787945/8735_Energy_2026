@@ -22,8 +22,13 @@ static constexpr int CLASS_COUNT = 4;
 static constexpr int SERVO_COUNT = 4;
 static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
 
-static constexpr float CONFIDENCE_THRESHOLD = 0.40f;
+static constexpr float CONFIDENCE_THRESHOLD = 0.35f;
 static constexpr float MAX_BOX_AREA = 0.50f;
+static constexpr float ROI_X_MIN = 0.30f;
+static constexpr float ROI_X_MAX = 0.82f;
+static constexpr float ROI_Y_MIN = 0.08f;
+static constexpr float ROI_Y_MAX = 0.95f;
+static constexpr float MAX_TRACK_MOVE = 0.12f;
 static constexpr unsigned long STABLE_TIME_MS = 5000UL;
 static constexpr unsigned long TRACK_TIMEOUT_MS = 1500UL;
 static constexpr unsigned long SERVO_HOLD_MS = 5000UL;
@@ -127,7 +132,7 @@ void setup() {
   Serial.println("\r\n=== V7_yolov7_4sg90 ===");
   Serial.println("Model labels: metal, paper, plastic, trash");
   Serial.println("Servo map: IO21 metal, IO22 paper, IO23 plastic, IO12 trash");
-  Serial.println("Confidence=0.50, max box area=50%, stable=5 sec");
+  Serial.println("Confidence=0.35, max box area=50%, ROI center, stable=5 sec");
   Serial.print("SD model: "); Serial.println(MODEL_PATH);
 
   for (int i = 0; i < SERVO_COUNT; ++i) {
@@ -187,7 +192,7 @@ void loop() {
     const int type = item.type();
     if (type < 0 || type >= CLASS_COUNT) continue;
     Serial.print("raw "); Serial.print(CLASS_NAMES[type]); Serial.print(" score="); Serial.println(item.score());
-    if (item.score() < 40) continue;
+    if (item.score() < 35) continue;
     float xmin = fmaxf(0.0f, fminf(1.0f, item.xMin()));
     float ymin = fmaxf(0.0f, fminf(1.0f, item.yMin()));
     float xmax = fmaxf(0.0f, fminf(1.0f, item.xMax()));
@@ -195,6 +200,11 @@ void loop() {
     if (xmax <= xmin || ymax <= ymin) { Serial.println("reject invalid box"); continue; }
     const float area = (xmax - xmin) * (ymax - ymin);
     if (area > MAX_BOX_AREA) { Serial.print("reject "); Serial.print(CLASS_NAMES[type]); Serial.print(" score="); Serial.print(item.score()); Serial.print(" area="); Serial.println(area * 100.0f); continue; }
+    const float cx = (xmin + xmax) * 0.5f, cy = (ymin + ymax) * 0.5f;
+    if (cx < ROI_X_MIN || cx > ROI_X_MAX || cy < ROI_Y_MIN || cy > ROI_Y_MAX) {
+      Serial.print("reject outside ROI "); Serial.println(CLASS_NAMES[type]);
+      continue;
+    }
     if (!found[type] || item.score() > bestScore[type]) {
       found[type] = true;
       bestScore[type] = item.score();
@@ -204,6 +214,8 @@ void loop() {
   }
 
   int shown = 0;
+  OSD.drawRect(VIDEO_CHANNEL, ROI_X_MIN * imageWidth, ROI_Y_MIN * imageHeight,
+               ROI_X_MAX * imageWidth, ROI_Y_MAX * imageHeight, 2, OSD_COLOR_WHITE);
   for (int type = 0; type < CLASS_COUNT; ++type) {
     if (!found[type]) {
       tracks[type].seen = false;
@@ -216,8 +228,18 @@ void loop() {
     float xmax = fmaxf(0.0f, fminf(1.0f, item.xMax()));
     float ymax = fmaxf(0.0f, fminf(1.0f, item.yMax()));
     float cx = (xmin + xmax) * 0.5f, cy = (ymin + ymax) * 0.5f;
+    if (cx < ROI_X_MIN || cx > ROI_X_MAX || cy < ROI_Y_MIN || cy > ROI_Y_MAX) {
+      Serial.print("reject outside ROI "); Serial.println(CLASS_NAMES[type]);
+      tracks[type].seen = false;
+      tracks[type].triggered = false;
+      continue;
+    }
     ClassTrack &track = tracks[type];
-    if (!track.seen || now - track.lastSeen > TRACK_TIMEOUT_MS) { track.firstSeen = now; track.triggered = false; }
+    if (!track.seen || now - track.lastSeen > TRACK_TIMEOUT_MS ||
+        fabsf(cx - track.centerX) > MAX_TRACK_MOVE || fabsf(cy - track.centerY) > MAX_TRACK_MOVE) {
+      track.firstSeen = now; track.triggered = false;
+      Serial.print("track start "); Serial.println(CLASS_NAMES[type]);
+    }
     track.seen = true; track.centerX = cx; track.centerY = cy; track.lastSeen = now;
     if (!track.triggered && now - track.firstSeen >= STABLE_TIME_MS) { triggerServo(type, now); track.triggered = true; }
     int px = xmin * imageWidth, py = ymin * imageHeight, qx = xmax * imageWidth, qy = ymax * imageHeight;
