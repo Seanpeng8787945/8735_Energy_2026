@@ -146,7 +146,8 @@ void setup() {
   rtsp.begin();
   rtspPort = rtsp.getPort();
   objectDetection.configVideo(nnConfig);
-  objectDetection.configThreshold(CONFIDENCE_THRESHOLD, 0.30);
+  // Keep low-confidence raw candidates for diagnosis; apply the 0.50 gate below.
+  objectDetection.configThreshold(0.30, 0.30);
   objectDetection.modelSelect(OBJECT_DETECTION, CUSTOMIZED_YOLOV7TINY, NA_MODEL, NA_MODEL);
   objectDetection.begin();
 
@@ -184,6 +185,8 @@ void loop() {
     ObjectDetectionResult item = results[i];
     const int type = item.type();
     if (type < 0 || type >= CLASS_COUNT) continue;
+    Serial.print("raw "); Serial.print(CLASS_NAMES[type]); Serial.print(" score="); Serial.println(item.score());
+    if (item.score() < 50) continue;
     float xmin = fmaxf(0.0f, fminf(1.0f, item.xMin()));
     float ymin = fmaxf(0.0f, fminf(1.0f, item.yMin()));
     float xmax = fmaxf(0.0f, fminf(1.0f, item.xMax()));
