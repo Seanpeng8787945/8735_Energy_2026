@@ -131,7 +131,8 @@ void setup() {
   Serial.print("SD model: "); Serial.println(MODEL_PATH);
 
   for (int i = 0; i < SERVO_COUNT; ++i) {
-    servos[i].attach(SERVO_PINS[i]);
+    bool attached = servos[i].attach(SERVO_PINS[i]);
+    Serial.print("servo attach IO"); Serial.print(SERVO_PINS[i]); Serial.print(": "); Serial.println(attached ? "OK" : "FAILED");
     servos[i].write(0);
   }
   connectWiFi();
@@ -191,13 +192,14 @@ void loop() {
     float ymin = fmaxf(0.0f, fminf(1.0f, item.yMin()));
     float xmax = fmaxf(0.0f, fminf(1.0f, item.xMax()));
     float ymax = fmaxf(0.0f, fminf(1.0f, item.yMax()));
-    if (xmax <= xmin || ymax <= ymin) continue;
+    if (xmax <= xmin || ymax <= ymin) { Serial.println("reject invalid box"); continue; }
     const float area = (xmax - xmin) * (ymax - ymin);
-    if (area > MAX_BOX_AREA) continue;
+    if (area > MAX_BOX_AREA) { Serial.print("reject "); Serial.print(CLASS_NAMES[type]); Serial.print(" score="); Serial.print(item.score()); Serial.print(" area="); Serial.println(area * 100.0f); continue; }
     if (!found[type] || item.score() > bestScore[type]) {
       found[type] = true;
       bestScore[type] = item.score();
       best[type] = item;
+      Serial.print("accepted "); Serial.print(CLASS_NAMES[type]); Serial.print(" score="); Serial.print(item.score()); Serial.print(" area="); Serial.println(area * 100.0f);
     }
   }
 
