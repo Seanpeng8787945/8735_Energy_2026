@@ -28,7 +28,8 @@ static constexpr float ROI_X_MIN = 0.30f;
 static constexpr float ROI_X_MAX = 0.82f;
 static constexpr float ROI_Y_MIN = 0.08f;
 static constexpr float ROI_Y_MAX = 0.95f;
-static constexpr float MAX_TRACK_MOVE = 0.12f;
+static constexpr float TRACK_SMOOTH_ALPHA = 0.25f;
+static constexpr float MIN_TRACK_IOU = 0.15f;
 static constexpr unsigned long STABLE_TIME_MS = 5000UL;
 static constexpr unsigned long TRACK_TIMEOUT_MS = 1500UL;
 static constexpr unsigned long SERVO_HOLD_MS = 5000UL;
@@ -42,11 +43,21 @@ const int SERVO_PINS[SERVO_COUNT] = {21, 22, 23, 12};
 struct ClassTrack {
   bool seen;
   bool triggered;
-  float centerX;
-  float centerY;
+  float centerX, centerY;
+  float xmin, ymin, xmax, ymax;
   unsigned long firstSeen;
   unsigned long lastSeen;
 };
+
+static float boxIoU(float ax1, float ay1, float ax2, float ay2,
+                    float bx1, float by1, float bx2, float by2) {
+  float ix1 = fmaxf(ax1, bx1), iy1 = fmaxf(ay1, by1);
+  float ix2 = fminf(ax2, bx2), iy2 = fminf(ay2, by2);
+  if (ix2 <= ix1 || iy2 <= iy1) return 0.0f;
+  float inter = (ix2 - ix1) * (iy2 - iy1);
+  float ua = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter;
+  return ua > 0.0f ? inter / ua : 0.0f;
+}
 
 struct ServoAction {
   bool active;
@@ -235,12 +246,21 @@ void loop() {
       continue;
     }
     ClassTrack &track = tracks[type];
+    float overlap = track.seen ? boxIoU(xmin, ymin, xmax, ymax,
+                                         track.xmin, track.ymin, track.xmax, track.ymax) : 0.0f;
     if (!track.seen || now - track.lastSeen > TRACK_TIMEOUT_MS ||
-        fabsf(cx - track.centerX) > MAX_TRACK_MOVE || fabsf(cy - track.centerY) > MAX_TRACK_MOVE) {
+        (overlap < MIN_TRACK_IOU && fabsf(cx - track.centerX) > 0.30f)) {
       track.firstSeen = now; track.triggered = false;
       Serial.print("track start "); Serial.println(CLASS_NAMES[type]);
     }
-    track.seen = true; track.centerX = cx; track.centerY = cy; track.lastSeen = now;
+    if (!track.seen || now - track.lastSeen > TRACK_TIMEOUT_MS || overlap < MIN_TRACK_IOU) {
+      track.centerX = cx; track.centerY = cy;
+    } else {
+      track.centerX = TRACK_SMOOTH_ALPHA * cx + (1.0f - TRACK_SMOOTH_ALPHA) * track.centerX;
+      track.centerY = TRACK_SMOOTH_ALPHA * cy + (1.0f - TRACK_SMOOTH_ALPHA) * track.centerY;
+    }
+    track.xmin = xmin; track.ymin = ymin; track.xmax = xmax; track.ymax = ymax;
+    track.seen = true; track.lastSeen = now;
     if (!track.triggered && now - track.firstSeen >= STABLE_TIME_MS) { triggerServo(type, now); track.triggered = true; }
     int px = xmin * imageWidth, py = ymin * imageHeight, qx = xmax * imageWidth, qy = ymax * imageHeight;
     OSD.drawRect(VIDEO_CHANNEL, px, py, qx, qy, 4, classColor(type));
