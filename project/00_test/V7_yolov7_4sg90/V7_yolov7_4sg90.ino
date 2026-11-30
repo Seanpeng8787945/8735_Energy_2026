@@ -22,7 +22,7 @@ static constexpr int CLASS_COUNT = 4;
 static constexpr int SERVO_COUNT = 4;
 static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
 
-static constexpr float CONFIDENCE_THRESHOLD = 0.50f;
+static constexpr float CONFIDENCE_THRESHOLD = 0.40f;
 static constexpr float MAX_BOX_AREA = 0.50f;
 static constexpr unsigned long STABLE_TIME_MS = 5000UL;
 static constexpr unsigned long TRACK_TIMEOUT_MS = 1500UL;
@@ -186,7 +186,7 @@ void loop() {
     const int type = item.type();
     if (type < 0 || type >= CLASS_COUNT) continue;
     Serial.print("raw "); Serial.print(CLASS_NAMES[type]); Serial.print(" score="); Serial.println(item.score());
-    if (item.score() < 50) continue;
+    if (item.score() < 40) continue;
     float xmin = fmaxf(0.0f, fminf(1.0f, item.xMin()));
     float ymin = fmaxf(0.0f, fminf(1.0f, item.yMin()));
     float xmax = fmaxf(0.0f, fminf(1.0f, item.xMax()));
