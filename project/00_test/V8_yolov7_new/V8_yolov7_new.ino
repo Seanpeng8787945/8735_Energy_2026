@@ -6,6 +6,7 @@
 #include <WiFi.h>
 #include <Wire.h>
 #include <U8g2lib.h>
+#include <AmebaServo.h>
 #include "StreamIO.h"
 #include "VideoStream.h"
 #include "RTSP.h"
@@ -17,6 +18,8 @@ static constexpr int NN_CHANNEL = 3;
 static constexpr int NN_WIDTH = 416;
 static constexpr int NN_HEIGHT = 416;
 static constexpr int CLASS_COUNT = 4;
+static constexpr int SERVO_COUNT = 4;
+static constexpr int SERVO_PINS[SERVO_COUNT] = {21, 22, 23, 12};
 static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
 
 static constexpr float CONFIDENCE_THRESHOLD = 0.40f;
@@ -26,6 +29,10 @@ static constexpr float ROI_X_MIN = 0.20f;
 static constexpr float ROI_X_MAX = 0.90f;
 static constexpr float ROI_Y_MIN = 0.05f;
 static constexpr float ROI_Y_MAX = 0.98f;
+static constexpr unsigned long STABLE_TIME_MS = 5000UL;
+static constexpr unsigned long SERVO_HOLD_MS = 5000UL;
+static constexpr unsigned long SERVO_COOLDOWN_MS = 3000UL;
+static constexpr unsigned long TRACK_TIMEOUT_MS = 1500UL;
 
 char WIFI_SSID[] = "Seanpeng8787";
 const char WIFI_PASSWORD[] = "0968709788";
@@ -37,6 +44,21 @@ NNObjectDetection objectDetection;
 StreamIO videoStreamer(1, 1), videoStreamerNN(1, 1);
 RTSP rtsp;
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
+AmebaServo servos[SERVO_COUNT];
+struct ClassTrack {
+  bool seen;
+  bool triggered;
+  unsigned long firstSeen;
+  unsigned long lastSeen;
+};
+struct ServoAction {
+  bool active;
+  int type;
+  unsigned long started;
+  unsigned long cooldownUntil;
+};
+ClassTrack tracks[CLASS_COUNT] = {};
+ServoAction servoAction = {false, -1, 0, 0};
 int rtspPort = 0;
 
 static uint32_t classColor(int type) {
@@ -79,6 +101,46 @@ static void connectWiFi() {
   delay(3000);
 }
 
+static void showReadyStatus() {
+  char ip[20];
+  ipText(ip, sizeof(ip));
+  oledStatus("IP ADDRESS:", ip, "V8 READY");
+}
+
+static void updateServoAction(unsigned long now) {
+  if (servoAction.active && now - servoAction.started >= SERVO_HOLD_MS) {
+    servos[servoAction.type].write(0);
+    Serial.print("servo "); Serial.print(SERVO_PINS[servoAction.type]);
+    Serial.println(" -> 0 degrees");
+    servoAction.active = false;
+    servoAction.cooldownUntil = now + SERVO_COOLDOWN_MS;
+    oledStatus("SERVO DONE", CLASS_NAMES[servoAction.type], "cooldown 3 sec");
+  }
+  if (!servoAction.active && servoAction.cooldownUntil != 0 &&
+      now >= servoAction.cooldownUntil) {
+    servoAction.cooldownUntil = 0;
+    Serial.println("servo cooldown complete");
+    showReadyStatus();
+  }
+}
+
+static bool servoAvailable(unsigned long now) {
+  return !servoAction.active &&
+         (servoAction.cooldownUntil == 0 || now >= servoAction.cooldownUntil);
+}
+
+static void triggerServo(int type, unsigned long now) {
+  if (type < 0 || type >= CLASS_COUNT || !servoAvailable(now)) return;
+  servos[type].write(90);
+  servoAction.active = true;
+  servoAction.type = type;
+  servoAction.started = now;
+  Serial.print("stable "); Serial.print(CLASS_NAMES[type]);
+  Serial.print(" 5 sec; servo "); Serial.print(SERVO_PINS[type]);
+  Serial.println(" -> 90 degrees");
+  oledStatus("DETECTED:", CLASS_NAMES[type], "SERVO 90 DEG");
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -89,7 +151,15 @@ void setup() {
   Serial.println("Model labels: metal, paper, plastic, trash");
   Serial.println("Frame: metal=yellow paper=light-blue plastic=pink trash=green");
   Serial.println("Confidence=0.40, max box area=50%, central ROI");
+  Serial.println("Servo map: IO21 metal, IO22 paper, IO23 plastic, IO12 trash");
+  Serial.println("Stable=5 sec, servo hold=5 sec, cooldown=3 sec");
   Serial.print("SD model: "); Serial.println(MODEL_PATH);
+  for (int i = 0; i < SERVO_COUNT; ++i) {
+    bool attached = servos[i].attach(SERVO_PINS[i]);
+    Serial.print("servo attach IO"); Serial.print(SERVO_PINS[i]);
+    Serial.print(": "); Serial.println(attached ? "OK" : "FAILED");
+    servos[i].write(0);
+  }
   connectWiFi();
 
   videoConfig.setRotation(0);
@@ -125,6 +195,8 @@ void setup() {
 }
 
 void loop() {
+  const unsigned long now = millis();
+  updateServoAction(now);
   std::vector<ObjectDetectionResult> results = objectDetection.getResult();
   const int resultCount = objectDetection.getResultCount();
   const int imageWidth = videoConfig.width();
@@ -148,6 +220,28 @@ void loop() {
     if (cx < ROI_X_MIN || cx > ROI_X_MAX || cy < ROI_Y_MIN || cy > ROI_Y_MAX) continue;
     if (!found[type] || item.score() > bestScore[type]) {
       found[type] = true; bestScore[type] = item.score(); best[type] = item;
+    }
+  }
+
+  for (int type = 0; type < CLASS_COUNT; ++type) {
+    ClassTrack &track = tracks[type];
+    if (found[type]) {
+      if (!track.seen || now - track.lastSeen > TRACK_TIMEOUT_MS) {
+        track.firstSeen = now;
+        track.triggered = false;
+        Serial.print("track start "); Serial.println(CLASS_NAMES[type]);
+      }
+      track.seen = true;
+      track.lastSeen = now;
+      if (!track.triggered && servoAvailable(now) &&
+          now - track.firstSeen >= STABLE_TIME_MS) {
+        triggerServo(type, now);
+        track.triggered = true;
+      }
+    } else if (track.seen && now - track.lastSeen > TRACK_TIMEOUT_MS) {
+      track.seen = false;
+      track.triggered = false;
+      Serial.print("track timeout "); Serial.println(CLASS_NAMES[type]);
     }
   }
 
