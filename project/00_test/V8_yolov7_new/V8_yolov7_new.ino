@@ -22,10 +22,10 @@ static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
 static constexpr float CONFIDENCE_THRESHOLD = 0.40f;
 static constexpr float MAX_BOX_AREA = 0.50f;
 // Central test-object region, expressed as normalized image coordinates.
-static constexpr float ROI_X_MIN = 0.30f;
-static constexpr float ROI_X_MAX = 0.82f;
-static constexpr float ROI_Y_MIN = 0.08f;
-static constexpr float ROI_Y_MAX = 0.95f;
+static constexpr float ROI_X_MIN = 0.20f;
+static constexpr float ROI_X_MAX = 0.90f;
+static constexpr float ROI_Y_MIN = 0.05f;
+static constexpr float ROI_Y_MAX = 0.98f;
 
 char WIFI_SSID[] = "Seanpeng8787";
 const char WIFI_PASSWORD[] = "0968709788";
