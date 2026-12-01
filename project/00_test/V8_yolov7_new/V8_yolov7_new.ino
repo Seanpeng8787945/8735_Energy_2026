@@ -32,7 +32,8 @@ static constexpr float ROI_Y_MAX = 0.98f;
 static constexpr unsigned long STABLE_TIME_MS = 5000UL;
 static constexpr unsigned long SERVO_HOLD_MS = 5000UL;
 static constexpr unsigned long SERVO_COOLDOWN_MS = 3000UL;
-static constexpr unsigned long TRACK_TIMEOUT_MS = 1500UL;
+// Keep the same class timer through brief detector dropouts.
+static constexpr unsigned long TRACK_TIMEOUT_MS = 3000UL;
 
 char WIFI_SSID[] = "Seanpeng8787";
 const char WIFI_PASSWORD[] = "0968709788";
@@ -152,7 +153,7 @@ void setup() {
   Serial.println("Frame: metal=yellow paper=light-blue plastic=pink trash=green");
   Serial.println("Confidence=0.40, max box area=50%, central ROI");
   Serial.println("Servo map: IO21 metal, IO22 paper, IO23 plastic, IO12 trash");
-  Serial.println("Stable=5 sec, servo hold=5 sec, cooldown=3 sec");
+  Serial.println("Stable=5 sec, dropout buffer=3 sec, servo hold=5 sec, cooldown=3 sec");
   Serial.print("SD model: "); Serial.println(MODEL_PATH);
   for (int i = 0; i < SERVO_COUNT; ++i) {
     bool attached = servos[i].attach(SERVO_PINS[i]);
