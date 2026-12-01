@@ -1,0 +1,172 @@
+/*
+ * V8_yolov7_new - HUB-8735 Ultra four-class waste detector.
+ * Model order: metal, paper, plastic, trash.
+ * Model is loaded from the SD card at sd:/NN_MDL/yolov7_tiny.nb.
+ */
+#include <WiFi.h>
+#include <Wire.h>
+#include <U8g2lib.h>
+#include "StreamIO.h"
+#include "VideoStream.h"
+#include "RTSP.h"
+#include "NNObjectDetection.h"
+#include "VideoStreamOverlay.h"
+
+static constexpr int VIDEO_CHANNEL = 0;
+static constexpr int NN_CHANNEL = 3;
+static constexpr int NN_WIDTH = 416;
+static constexpr int NN_HEIGHT = 416;
+static constexpr int CLASS_COUNT = 4;
+static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
+
+static constexpr float CONFIDENCE_THRESHOLD = 0.40f;
+static constexpr float MAX_BOX_AREA = 0.50f;
+// Central test-object region, expressed as normalized image coordinates.
+static constexpr float ROI_X_MIN = 0.30f;
+static constexpr float ROI_X_MAX = 0.82f;
+static constexpr float ROI_Y_MIN = 0.08f;
+static constexpr float ROI_Y_MAX = 0.95f;
+
+char WIFI_SSID[] = "Seanpeng8787";
+const char WIFI_PASSWORD[] = "0968709788";
+const char *const CLASS_NAMES[CLASS_COUNT] = {"metal", "paper", "plastic", "trash"};
+
+VideoSetting videoConfig(VIDEO_HD, CAM_FPS, VIDEO_H264, 0);
+VideoSetting nnConfig(NN_WIDTH, NN_HEIGHT, 10, VIDEO_RGB, 0);
+NNObjectDetection objectDetection;
+StreamIO videoStreamer(1, 1), videoStreamerNN(1, 1);
+RTSP rtsp;
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
+int rtspPort = 0;
+
+static uint32_t classColor(int type) {
+  switch (type) {
+    case 0: return OSD_COLOR_YELLOW;                    // metal
+    case 1: return ARGB(0xff, 0x80, 0xd8, 0xff);        // paper, light blue
+    case 2: return ARGB(0xff, 0xff, 0x80, 0xc0);        // plastic, pink
+    case 3: return OSD_COLOR_GREEN;                     // trash, keep proven VLC color
+    default: return OSD_COLOR_WHITE;
+  }
+}
+
+static void oledStatus(const char *a, const char *b = nullptr, const char *c = nullptr) {
+  oled.clearBuffer();
+  oled.setFont(u8g2_font_6x10_tf);
+  oled.drawStr(0, 10, "YOLOv7 V8");
+  if (a) oled.drawStr(0, 28, a);
+  if (b) oled.drawStr(0, 44, b);
+  if (c) oled.drawStr(0, 60, c);
+  oled.sendBuffer();
+}
+
+static void ipText(char *out, size_t outSize) {
+  IPAddress ip = WiFi.localIP();
+  snprintf(out, outSize, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+}
+
+static void connectWiFi() {
+  oledStatus("WiFi connecting...", WIFI_SSID);
+  while (WiFi.status() != WL_CONNECTED) {
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - start < 15000UL) delay(250);
+    if (WiFi.status() != WL_CONNECTED) { oledStatus("WiFi retrying...", WIFI_SSID); delay(1000); }
+  }
+  char ip[20];
+  ipText(ip, sizeof(ip));
+  Serial.print("WiFi IP: "); Serial.println(ip);
+  oledStatus("IP ADDRESS:", ip);
+  delay(3000);
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+  oled.setI2CAddress(0x3C << 1);
+  oled.begin();
+  oledStatus("Starting...", "V8 recognition");
+  Serial.println("\r\n=== V8_yolov7_new ===");
+  Serial.println("Model labels: metal, paper, plastic, trash");
+  Serial.println("Frame: metal=yellow paper=light-blue plastic=pink trash=green");
+  Serial.println("Confidence=0.40, max box area=50%, central ROI");
+  Serial.print("SD model: "); Serial.println(MODEL_PATH);
+  connectWiFi();
+
+  videoConfig.setRotation(0);
+  videoConfig.setBitrate(2 * 1024 * 1024);
+  Camera.configVideoChannel(VIDEO_CHANNEL, videoConfig);
+  Camera.configVideoChannel(NN_CHANNEL, nnConfig);
+  Camera.videoInit();
+  rtsp.configVideo(videoConfig);
+  rtsp.begin();
+  rtspPort = rtsp.getPort();
+  objectDetection.configVideo(nnConfig);
+  // Keep raw candidates for diagnostics; the application applies the 0.40 gate.
+  objectDetection.configThreshold(0.30, 0.30);
+  objectDetection.modelSelect(OBJECT_DETECTION, CUSTOMIZED_YOLOV7TINY, NA_MODEL, NA_MODEL);
+  objectDetection.begin();
+
+  videoStreamer.registerInput(Camera.getStream(VIDEO_CHANNEL));
+  videoStreamer.registerOutput(rtsp);
+  if (videoStreamer.begin() != 0) { oledStatus("RTSP FAILED"); return; }
+  videoStreamerNN.registerInput(Camera.getStream(NN_CHANNEL));
+  videoStreamerNN.setStackSize();
+  videoStreamerNN.setTaskPriority();
+  videoStreamerNN.registerOutput(objectDetection);
+  if (videoStreamerNN.begin() != 0) { oledStatus("NN LINK FAILED"); return; }
+  Camera.channelBegin(VIDEO_CHANNEL);
+  Camera.channelBegin(NN_CHANNEL);
+  OSD.configVideo(VIDEO_CHANNEL, videoConfig);
+  OSD.begin();
+  char ip[20]; ipText(ip, sizeof(ip));
+  oledStatus("IP ADDRESS:", ip, "V8 READY");
+  Serial.print("RTSP URL: rtsp://"); Serial.print(ip); Serial.print(":"); Serial.println(rtspPort);
+  Serial.println("V8 READY");
+}
+
+void loop() {
+  std::vector<ObjectDetectionResult> results = objectDetection.getResult();
+  const int resultCount = objectDetection.getResultCount();
+  const int imageWidth = videoConfig.width();
+  const int imageHeight = videoConfig.height();
+  bool found[CLASS_COUNT] = {};
+  float bestScore[CLASS_COUNT] = {-1, -1, -1, -1};
+  ObjectDetectionResult best[CLASS_COUNT];
+
+  OSD.createBitmap(VIDEO_CHANNEL);
+  for (int i = 0; i < resultCount; ++i) {
+    ObjectDetectionResult item = results[i];
+    const int type = item.type();
+    if (type < 0 || type >= CLASS_COUNT || item.score() < (int)(CONFIDENCE_THRESHOLD * 100.0f)) continue;
+    float xmin = fmaxf(0.0f, fminf(1.0f, item.xMin()));
+    float ymin = fmaxf(0.0f, fminf(1.0f, item.yMin()));
+    float xmax = fmaxf(0.0f, fminf(1.0f, item.xMax()));
+    float ymax = fmaxf(0.0f, fminf(1.0f, item.yMax()));
+    if (xmax <= xmin || ymax <= ymin) continue;
+    if ((xmax - xmin) * (ymax - ymin) > MAX_BOX_AREA) continue;
+    float cx = (xmin + xmax) * 0.5f, cy = (ymin + ymax) * 0.5f;
+    if (cx < ROI_X_MIN || cx > ROI_X_MAX || cy < ROI_Y_MIN || cy > ROI_Y_MAX) continue;
+    if (!found[type] || item.score() > bestScore[type]) {
+      found[type] = true; bestScore[type] = item.score(); best[type] = item;
+    }
+  }
+
+  OSD.drawRect(VIDEO_CHANNEL, ROI_X_MIN * imageWidth, ROI_Y_MIN * imageHeight,
+               ROI_X_MAX * imageWidth, ROI_Y_MAX * imageHeight, 2, OSD_COLOR_WHITE);
+  int shown = 0;
+  for (int type = 0; type < CLASS_COUNT; ++type) {
+    if (!found[type]) continue;
+    ObjectDetectionResult item = best[type];
+    int px = item.xMin() * imageWidth, py = item.yMin() * imageHeight;
+    int qx = item.xMax() * imageWidth, qy = item.yMax() * imageHeight;
+    OSD.drawRect(VIDEO_CHANNEL, px, py, qx, qy, 4, classColor(type));
+    char label[40]; snprintf(label, sizeof(label), "%s %d", CLASS_NAMES[type], item.score());
+    OSD.drawText(VIDEO_CHANNEL, px, py - OSD.getTextHeight(VIDEO_CHANNEL), label,
+                 type == 3 ? OSD_COLOR_WHITE : classColor(type));
+    ++shown;
+  }
+  char count[24]; snprintf(count, sizeof(count), "objects:%d", shown);
+  OSD.drawText(VIDEO_CHANNEL, 8, 24, count, OSD_COLOR_RED);
+  OSD.update(VIDEO_CHANNEL);
+  delay(50);
+}
