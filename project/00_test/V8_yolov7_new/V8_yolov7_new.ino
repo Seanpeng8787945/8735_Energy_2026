@@ -22,7 +22,7 @@ static constexpr int SERVO_COUNT = 4;
 static constexpr int SERVO_PINS[SERVO_COUNT] = {21, 22, 23, 12};
 static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
 
-static constexpr float CONFIDENCE_THRESHOLD = 0.45f;
+static constexpr float CONFIDENCE_THRESHOLD = 0.50f;
 static constexpr float MAX_BOX_AREA = 0.50f;
 // Central test-object region, expressed as normalized image coordinates.
 static constexpr float ROI_X_MIN = 0.20f;
@@ -151,7 +151,7 @@ void setup() {
   Serial.println("\r\n=== V8_yolov7_new ===");
   Serial.println("Model labels: metal, paper, plastic, trash");
   Serial.println("Frame: metal=yellow paper=light-blue plastic=pink trash=green");
-  Serial.println("Confidence=0.45, max box area=50%, central ROI");
+  Serial.println("Confidence=0.50, max box area=50%, central ROI");
   Serial.println("Servo map: IO21 metal, IO22 paper, IO23 plastic, IO12 trash");
   Serial.println("Stable=5 sec, dropout buffer=3 sec, servo hold=5 sec, cooldown=3 sec");
   Serial.print("SD model: "); Serial.println(MODEL_PATH);
