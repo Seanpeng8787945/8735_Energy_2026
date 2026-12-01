@@ -81,11 +81,11 @@ static uint32_t classColor(int type) {
 
 static void oledStatus(const char *a, const char *b = nullptr, const char *c = nullptr) {
   oled.clearBuffer();
-  oled.setFont(u8g2_font_6x10_tf);
-  oled.drawStr(0, 10, "YOLOv7 V8");
-  if (a) oled.drawStr(0, 28, a);
-  if (b) oled.drawStr(0, 44, b);
-  if (c) oled.drawStr(0, 60, c);
+  oled.setFont(u8g2_font_wqy12_t_gb2312);
+  oled.drawUTF8(0, 10, "YOLOv7 V8");
+  if (a) oled.drawUTF8(0, 28, a);
+  if (b) oled.drawUTF8(0, 44, b);
+  if (c) oled.drawUTF8(0, 60, c);
   oled.sendBuffer();
 }
 
@@ -105,14 +105,14 @@ static void connectWiFi() {
   char ip[20];
   ipText(ip, sizeof(ip));
   Serial.print("WiFi IP: "); Serial.println(ip);
-  oledStatus("IP ADDRESS:", ip);
+  oledStatus("辨識中", ip);
   delay(3000);
 }
 
 static void showReadyStatus() {
   char ip[20];
   ipText(ip, sizeof(ip));
-  oledStatus("IP ADDRESS:", ip, "V8 READY");
+  oledStatus("辨識中", ip, "V8 READY");
 }
 
 static void setIdleLights() {
@@ -230,7 +230,7 @@ void setup() {
   OSD.configVideo(VIDEO_CHANNEL, videoConfig);
   OSD.begin();
   char ip[20]; ipText(ip, sizeof(ip));
-  oledStatus("IP ADDRESS:", ip, "V8 READY");
+  oledStatus("辨識中", ip, "V8 READY");
   Serial.print("RTSP URL: rtsp://"); Serial.print(ip); Serial.print(":"); Serial.println(rtspPort);
   Serial.println("V8 READY");
 }
