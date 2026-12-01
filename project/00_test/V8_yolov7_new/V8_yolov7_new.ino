@@ -20,16 +20,19 @@ static constexpr int NN_HEIGHT = 416;
 static constexpr int CLASS_COUNT = 4;
 static constexpr int SERVO_COUNT = 4;
 static constexpr int SERVO_PINS[SERVO_COUNT] = {21, 22, 23, 12};
+static constexpr int BUZZER_PIN = 11;
+static constexpr int YELLOW_LED_PIN = 18;
+static constexpr int GREEN_LED_PIN = 19;
 static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
 
-static constexpr float CONFIDENCE_THRESHOLD = 0.50f;
+static constexpr float DISPLAY_CONFIDENCE_THRESHOLD = 0.60f;
+static constexpr float SERVO_TRIGGER_CONFIDENCE = 0.70f;
 static constexpr float MAX_BOX_AREA = 0.50f;
 // Central test-object region, expressed as normalized image coordinates.
 static constexpr float ROI_X_MIN = 0.20f;
 static constexpr float ROI_X_MAX = 0.90f;
 static constexpr float ROI_Y_MIN = 0.05f;
 static constexpr float ROI_Y_MAX = 0.98f;
-static constexpr unsigned long STABLE_TIME_MS = 5000UL;
 static constexpr unsigned long SERVO_HOLD_MS = 5000UL;
 static constexpr unsigned long SERVO_COOLDOWN_MS = 3000UL;
 // Keep the same class timer through brief detector dropouts.
@@ -62,6 +65,8 @@ struct ServoAction {
 };
 ClassTrack tracks[CLASS_COUNT] = {};
 ServoAction servoAction = {false, -1, 0, 0};
+bool buzzerActive = false;
+unsigned long buzzerStarted = 0;
 int rtspPort = 0;
 
 static uint32_t classColor(int type) {
@@ -110,6 +115,23 @@ static void showReadyStatus() {
   oledStatus("IP ADDRESS:", ip, "V8 READY");
 }
 
+static void setIdleLights() {
+  digitalWrite(YELLOW_LED_PIN, HIGH);
+  digitalWrite(GREEN_LED_PIN, LOW);
+}
+
+static void setTriggeredLights() {
+  digitalWrite(YELLOW_LED_PIN, LOW);
+  digitalWrite(GREEN_LED_PIN, HIGH);
+}
+
+static void updateBuzzer(unsigned long now) {
+  if (buzzerActive && now - buzzerStarted >= 120UL) {
+    noTone(BUZZER_PIN);
+    buzzerActive = false;
+  }
+}
+
 static void updateServoAction(unsigned long now) {
   if (servoAction.active && now - servoAction.started >= SERVO_HOLD_MS) {
     servos[servoAction.type].write(SERVO_HOME_ANGLE);
@@ -123,6 +145,7 @@ static void updateServoAction(unsigned long now) {
       now >= servoAction.cooldownUntil) {
     servoAction.cooldownUntil = 0;
     Serial.println("servo cooldown complete");
+    setIdleLights();
     showReadyStatus();
   }
 }
@@ -132,16 +155,23 @@ static bool servoAvailable(unsigned long now) {
          (servoAction.cooldownUntil == 0 || now >= servoAction.cooldownUntil);
 }
 
-static void triggerServo(int type, unsigned long now) {
+static void triggerServo(int type, int score, unsigned long now) {
   if (type < 0 || type >= CLASS_COUNT || !servoAvailable(now)) return;
   servos[type].write(SERVO_TRIGGER_ANGLE);
+  setTriggeredLights();
+  tone(BUZZER_PIN, 1000);
+  buzzerActive = true;
+  buzzerStarted = now;
   servoAction.active = true;
   servoAction.type = type;
   servoAction.started = now;
-  Serial.print("stable "); Serial.print(CLASS_NAMES[type]);
+  Serial.print("trigger "); Serial.print(CLASS_NAMES[type]);
+  Serial.print(" score="); Serial.print(score);
   Serial.print(" 5 sec; servo "); Serial.print(SERVO_PINS[type]);
   Serial.println(" -> 90 degrees");
-  oledStatus("DETECTED:", CLASS_NAMES[type], "SERVO 90 DEG");
+  char detected[24];
+  snprintf(detected, sizeof(detected), "%s %d", CLASS_NAMES[type], score);
+  oledStatus("DETECTED:", detected, "SERVO 90 DEG");
 }
 
 void setup() {
@@ -153,11 +183,18 @@ void setup() {
   Serial.println("\r\n=== V8_yolov7_new ===");
   Serial.println("Model labels: metal, paper, plastic, trash");
   Serial.println("Frame: metal=yellow paper=light-blue plastic=pink trash=green");
-  Serial.println("Confidence=0.50, max box area=50%, central ROI");
+  Serial.println("Display confidence=0.60, servo trigger confidence=0.70");
+  Serial.println("Max box area=50%, central ROI");
   Serial.println("Servo map: IO21 metal, IO22 paper, IO23 plastic, IO12 trash");
   Serial.println("Servo action: 180 -> 90 (5 sec) -> 180 degrees");
-  Serial.println("Stable=5 sec, dropout buffer=3 sec, cooldown=3 sec");
+  Serial.println("Trigger=immediate, dropout buffer=3 sec, cooldown=3 sec");
+  Serial.println("Buzzer=IO11 one beep; yellow=IO18; green=IO19");
   Serial.print("SD model: "); Serial.println(MODEL_PATH);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(YELLOW_LED_PIN, OUTPUT);
+  pinMode(GREEN_LED_PIN, OUTPUT);
+  noTone(BUZZER_PIN);
+  setIdleLights();
   for (int i = 0; i < SERVO_COUNT; ++i) {
     bool attached = servos[i].attach(SERVO_PINS[i]);
     Serial.print("servo attach IO"); Serial.print(SERVO_PINS[i]);
@@ -201,6 +238,7 @@ void setup() {
 void loop() {
   const unsigned long now = millis();
   updateServoAction(now);
+  updateBuzzer(now);
   std::vector<ObjectDetectionResult> results = objectDetection.getResult();
   const int resultCount = objectDetection.getResultCount();
   const int imageWidth = videoConfig.width();
@@ -213,7 +251,8 @@ void loop() {
   for (int i = 0; i < resultCount; ++i) {
     ObjectDetectionResult item = results[i];
     const int type = item.type();
-    if (type < 0 || type >= CLASS_COUNT || item.score() < (int)(CONFIDENCE_THRESHOLD * 100.0f)) continue;
+    if (type < 0 || type >= CLASS_COUNT ||
+        item.score() < (int)(DISPLAY_CONFIDENCE_THRESHOLD * 100.0f)) continue;
     float xmin = fmaxf(0.0f, fminf(1.0f, item.xMin()));
     float ymin = fmaxf(0.0f, fminf(1.0f, item.yMin()));
     float xmax = fmaxf(0.0f, fminf(1.0f, item.xMax()));
@@ -238,8 +277,8 @@ void loop() {
       track.seen = true;
       track.lastSeen = now;
       if (!track.triggered && servoAvailable(now) &&
-          now - track.firstSeen >= STABLE_TIME_MS) {
-        triggerServo(type, now);
+          bestScore[type] >= (SERVO_TRIGGER_CONFIDENCE * 100.0f)) {
+        triggerServo(type, (int)bestScore[type], now);
         track.triggered = true;
       }
     } else if (track.seen && now - track.lastSeen > TRACK_TIMEOUT_MS) {
