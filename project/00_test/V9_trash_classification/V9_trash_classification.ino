@@ -207,7 +207,8 @@ static void updateServoAction(unsigned long now) {
     servoAction.cooldownUntil = 0;
     Serial.println("servo cooldown complete");
     setIdleLights();
-    showReadyStatus();
+    if (recognitionActive) showRecognitionStatus();
+    else showReadyStatus();
   }
 }
 
