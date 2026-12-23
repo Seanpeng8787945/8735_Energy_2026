@@ -105,14 +105,14 @@ static void connectWiFi() {
   char ip[20];
   ipText(ip, sizeof(ip));
   Serial.print("WiFi IP: "); Serial.println(ip);
-  oledStatus("辨識中", ip);
+  oledStatus("Identifying", ip);
   delay(3000);
 }
 
 static void showReadyStatus() {
   char ip[20];
   ipText(ip, sizeof(ip));
-  oledStatus("辨識中", ip, "V8 READY");
+  oledStatus("Identifying", ip, "V8 READY");
 }
 
 static void setIdleLights() {
@@ -230,7 +230,7 @@ void setup() {
   OSD.configVideo(VIDEO_CHANNEL, videoConfig);
   OSD.begin();
   char ip[20]; ipText(ip, sizeof(ip));
-  oledStatus("辨識中", ip, "V8 READY");
+  oledStatus("Identifying", ip, "V8 READY");
   Serial.print("RTSP URL: rtsp://"); Serial.print(ip); Serial.print(":"); Serial.println(rtspPort);
   Serial.println("V8 READY");
 }
