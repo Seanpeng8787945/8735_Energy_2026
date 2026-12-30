@@ -298,3 +298,45 @@ wifiClient.setNonBlockingMode();
 4. 只有看到 `upload success` 才回報燒錄成功。
 5. Git 提交只加入明確要同步的程式、文件與成果檔案；不要把大型 `build` 資料夾或未確認的備份草稿加入。
 6. 推送前確認 `git status` 與 `git log`，推送目標為 GitHub `origin/main`。
+
+## 12. 目前工作交接報告（2026-10-28）
+
+### 工作狀態
+
+- 本專案仍在持續開發中，工作區保留供後續修改；不要封存、刪除或重設目前檔案。
+- 最新版本為 `19_YOLO_person`，已完成編譯並直接燒錄至 HUB-8735 Ultra。
+- 最近一次專用燒錄工具結果：`upload success`。
+
+### 最新程式功能
+
+檔案：`19_YOLO_person\19_YOLO_person.ino`
+
+- 以核心內建 `NeuralNetwork\examples\ObjectDetectionLoop` 為參考。
+- 使用 `DEFAULT_YOLOV4TINY` 模型。
+- 只保留 COCO 類別 `person`，其他類別完全不繪製、不計數。
+- 人員外框使用 `OSD_COLOR_RED`，線寬為 `5`。
+- RTSP 畫面左上角顯示 `Person=N`。
+- 保留 HD H.264 RTSP 與 AAC 麥克風聲音。
+- Wi-Fi 連線過程與取得 IP 後的 IP 位址會顯示在 SSD1306 OLED 上。
+
+### 相關檔案
+
+- 最新程式：[19_YOLO_person\19_YOLO_person.ino](19_YOLO_person/19_YOLO_person.ino)
+- YOLO 類別表：[19_YOLO_person\ObjectClassList.h](19_YOLO_person/ObjectClassList.h)
+- 前一版完整 YOLO：[18_YOLO\18_YOLO.ino](18_YOLO/18_YOLO.ino)
+- 本交接文件：[HANDOFF.md](HANDOFF.md)
+
+### 後續工作建議
+
+1. 先確認板子重新啟動後 OLED 是否顯示 Wi-Fi 狀態與 IP。
+2. 使用 VLC 測試 RTSP 串流，確認影像、聲音與 `Person=N` 疊圖。
+3. 若要增加人員門檻、偵測信心值、蜂鳴器、LED 或伺服馬達，請從 `19_YOLO_person` 複製建立新版本，不要直接覆蓋已燒錄版本。
+4. 新版本完成後，使用新的專案資料夾與新的編譯資料夾，再依本文件流程編譯、燒錄與更新本報告。
+
+### 重要注意事項
+
+- 燒錄連接埠目前為 `COM5`。
+- 燒錄前關閉 Arduino IDE Serial Monitor 或其他占用 `COM5` 的程式。
+- 只有燒錄工具明確顯示 `upload success` 才算完成。
+- `build*` 編譯資料夾可能很大，除非確認需要，勿加入 Git 或刪除。
+- 若之後要整合 SG90，訊號線為 `IO21`，外部 5V 供電時必須與 HUB-8735 共地。

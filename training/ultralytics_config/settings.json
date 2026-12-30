@@ -1,0 +1,20 @@
+{
+  "settings_version": "0.0.6",
+  "datasets_dir": "D:\\\u667a\u6167\u7bc0\u80fd\u5c08\u6848\u8cc7\u6599\u593e\\115\u667a\u6167\u7bc0\u80fd\\datasets",
+  "weights_dir": "weights",
+  "runs_dir": "runs",
+  "uuid": "2f209a3dd5c4b985f583c2e4b571d80d4037c926af6b3f2dfe1bf4f3beefde2d",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "hub": true,
+  "mlflow": true,
+  "neptune": true,
+  "raytune": true,
+  "tensorboard": true,
+  "wandb": false,
+  "vscode_msg": true
+}

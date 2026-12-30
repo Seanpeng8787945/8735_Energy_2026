@@ -2,7 +2,7 @@
  * V1_yolo7v_test - HUB-8735 Ultra SD-card YOLOv7-tiny test
  * SD card file: NN_MDL/yolov7_tiny.nb
  * Input: 416x416 RGB888
- * Classes: 0 trash (general), 1 paper, 2 plastic, 3 metal
+ * Classes: 0 metal, 1 paper, 2 plastic, 3 trash (general)
  */
 
 #include <WiFi.h>
@@ -22,8 +22,8 @@ static constexpr int CLASS_COUNT = 4;
 static constexpr char MODEL_PATH[] = "sd:/NN_MDL/yolov7_tiny.nb";
 
 char WIFI_SSID[] = "Seanpeng8787";
-const char WIFI_PASSWORD[] = "0968709788";
-const char *const CLASS_NAMES[CLASS_COUNT] = {"trash", "paper", "plastic", "metal"};
+const char WIFI_PASSWORD[] = "YOUR_WIFI_PASSWORD";
+const char *const CLASS_NAMES[CLASS_COUNT] = {"metal", "paper", "plastic", "trash"};
 
 VideoSetting videoConfig(VIDEO_HD, CAM_FPS, VIDEO_H264, 0);
 // The SD model requires 416x416 RGB input; do not change to VIDEO_HD.
@@ -33,6 +33,7 @@ StreamIO videoStreamer(1, 1);
 StreamIO videoStreamerNN(1, 1);
 RTSP rtsp;
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
+int rtspPort = 0;
 
 void oledStatus(const char *a, const char *b = nullptr, const char *c = nullptr)
 {
@@ -42,6 +43,16 @@ void oledStatus(const char *a, const char *b = nullptr, const char *c = nullptr)
   if (a) oled.drawStr(0, 28, a);
   if (b) oled.drawStr(0, 44, b);
   if (c) oled.drawStr(0, 60, c);
+  oled.sendBuffer();
+}
+
+void oledIpScreen(const char *ip)
+{
+  oled.clearBuffer();
+  oled.setFont(u8g2_font_6x10_tf);
+  oled.drawStr(0, 12, "WIFI CONNECTED");
+  oled.drawStr(0, 32, "IP ADDRESS:");
+  oled.drawStr(0, 52, ip);
   oled.sendBuffer();
 }
 
@@ -70,8 +81,8 @@ void connectWiFi()
   ipText(ip, sizeof(ip));
   Serial.print("WiFi connected, IP: ");
   Serial.println(ip);
-  oledStatus("WiFi connected", "IP address:", ip);
-  delay(1500);
+  oledIpScreen(ip);
+  delay(5000);
 }
 
 void setup()
@@ -95,7 +106,12 @@ void setup()
   Camera.videoInit();
   rtsp.configVideo(videoConfig);
   rtsp.begin();
+  rtspPort = rtsp.getPort();
+  Serial.print("RTSP port: ");
+  Serial.println(rtspPort);
   objectDetection.configVideo(nnConfig);
+  // Suppress the current model's low-confidence full-frame false positives.
+  objectDetection.configThreshold(0.60, 0.30);
   objectDetection.modelSelect(OBJECT_DETECTION, CUSTOMIZED_YOLOV7TINY, NA_MODEL, NA_MODEL);
   objectDetection.begin();
 
@@ -121,7 +137,11 @@ void setup()
   OSD.begin();
   char ip[20];
   ipText(ip, sizeof(ip));
-  oledStatus("YOLOv7 READY", "NN 416x416", ip);
+  oledIpScreen(ip);
+  Serial.print("RTSP URL: rtsp://");
+  Serial.print(ip);
+  Serial.print(":");
+  Serial.println(rtspPort);
   Serial.println("YOLOv7 SD model ready");
 }
 

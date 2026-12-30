@@ -1,3 +1,53 @@
 # Arduino 編譯產生的中間檔與燒錄檔，不納入專案原始碼同步
 **/build/
 **/build*/
+
+# Local environments, package caches, and generated output
+**/.venv/
+**/.venv-*/
+**/node_modules/
+**/__pycache__/
+**/.wrangler/
+**/runs/
+**/exports/
+**/compare/
+**/datasets/
+*.log
+*.exe
+*.dll
+*.pdb
+*.o
+*.obj
+*.a
+*.bin
+*.map
+*.cache
+*.pt
+*.pth
+*.onnx
+
+# Training datasets, generated review outputs, and local model staging
+training/*/images_train/
+training/*/images_val/
+training/*/backup/
+**/*_backup.nb
+**/*_compile_hold.nb
+**/*_unvalidated.nb
+**/*_previous.nb
+.diagnose-trash-*/
+.model-compare-*/
+.v1_flash_stage-*/
+.v1_flash_stage_*/
+
+# Nested repositories are maintained separately
+tools/darknet/
+yolov7-pytorch/
+yolo-local/.config/
+
+# Local compile experiments and staging directories
+*_compile/
+rtsp_web_compile/
+.arduino-build-*/
+_flash_stage_*/
+.*-stage-*/
+V1_yolo7v_test_flash_*/

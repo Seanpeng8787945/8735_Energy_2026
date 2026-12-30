@@ -1,0 +1,15 @@
+{
+  "name": "8735-energy-mqtt-collector",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "mqtt": "^5.14.1"
+  },
+  "devDependencies": {
+    "@railway/cli": "5.71.0",
+    "node-fetch": "^3.3.2"
+  }
+}

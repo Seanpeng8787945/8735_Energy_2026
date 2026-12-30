@@ -1,0 +1,2 @@
+allowBuilds:
+  '@railway/cli': set this to true or false

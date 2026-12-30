@@ -1,0 +1,10 @@
+train: 'D:/智慧節能專案資料夾/115智慧節能/datasets/dumpster_yolo/images/train'
+val: 'D:/智慧節能專案資料夾/115智慧節能/datasets/dumpster_yolo/images/val'
+nc: 5
+
+names:
+  0: glass
+  1: household_waste
+  2: metal
+  3: paper_cardboard
+  4: plastic

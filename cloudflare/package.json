@@ -1,0 +1,6 @@
+{
+	"devDependencies": {
+		"wrangler": "4.156.2",
+		"undici": "^8.12.3"
+	}
+}
