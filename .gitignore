@@ -36,6 +36,7 @@ training/*/backup/
 **/*_previous.nb
 .diagnose-trash-*/
 .model-compare-*/
+.model-compare-*
 .v1_flash_stage-*/
 .v1_flash_stage_*/
 
